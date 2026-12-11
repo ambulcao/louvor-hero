@@ -381,14 +381,20 @@ async function analyze(ab,prog){
  prog(.82,'Montando as notas');await tick();
  const mb=[0,0,0,0,0];for(let f=0;f<nF;f++)for(let b=0;b<5;b++)mb[b]+=bf[f*5+b];for(let b=0;b<5;b++)mb[b]=mb[b]/nF||1;
  let rmax=0;for(let f=0;f<nF;f++)rmax=Math.max(rmax,rms[f]);
- const peaks=[];
+ const peaks=[],bnAt=f=>[0,1,2,3,4].map(b=>(bf[(f-1)*5+b]+bf[f*5+b]+bf[(f+1)*5+b])/mb[b]);
  for(let f=2;f<nF-2;f++){const v=od[f];if(v>th[f]&&v>=od[f-1]&&v>=od[f+1]&&v>=od[f-2]&&v>=od[f+2]&&rms[f]>rmax*.04){
-  const bn=[0,1,2,3,4].map(b=>(bf[(f-1)*5+b]+bf[f*5+b]+bf[(f+1)*5+b])/mb[b]);peaks.push({f,t:(f*H+N/2)/SR,s:v-th[f],bn})}}
+  peaks.push({f,t:(f*H+N/2)/SR,s:v-th[f],bn:bnAt(f)})}}
+ const act=[];for(let f=0;f<nF;f++)if(rms[f]>rmax*.06)act.push(rms[f]);act.sort((a,b)=>a-b);const rmed=act[act.length>>1]||rmax*.3,activeBeats=act.length/fps/beat;
  const ss=peaks.map(p=>p.s).sort((a,b)=>a-b),q=v=>ss[Math.floor(clamp(v,0,.999)*ss.length)]||0,q90=q(.9);
  const rmsAt=t=>rms[clamp(Math.round(t*fps),0,nF-1)];
  const make=d=>{
   const mod=[3,4,5][d],thr=q([.6,.33,.1][d]),gap=Math.max([.42,.2,.11][d],[.95,.48,.24][d]*beat),g=Math.round(gap*fps),occ=new Uint8Array(nF+1),pick=[];
   for(const p of peaks.filter(p=>p.s>=thr).sort((a,b)=>b.s-a.s))if(!occ[p.f]){pick.push(p);for(let i=Math.max(0,p.f-g+1);i<Math.min(nF,p.f+g);i++)occ[i]=1}
+  const minN=Math.round(activeBeats*[.5,.85,1.25][d]);
+  if(pick.length<minN){const st=[1,.5,.5][d],cand=[];
+   for(let tg=first;tg<dur;tg+=beat*st){let f=Math.round((tg*SR-N/2)/H);if(f<4||f>=nF-4)continue;let bf2=f;for(let k=-3;k<=3;k++)if(od[f+k]>od[bf2])bf2=f+k;f=bf2;
+    if(rms[f]>rmed*.35&&!occ[f])cand.push({f,t:(f*H+N/2)/SR,s:0,v:od[f]+(Math.abs(((tg-first)/beat)%1)<.01?gm:0),bn:bnAt(f)})}
+   cand.sort((a,b)=>b.v-a.v);for(const c of cand){if(pick.length>=minN)break;if(!occ[c.f]){pick.push(c);for(let i=Math.max(0,c.f-g+1);i<Math.min(nF,c.f+g);i++)occ[i]=1}}}
   pick.sort((a,b)=>a.t-b.t);const notes=[];let prevL=-1,run=0;
   for(const p of pick){let a=0,w=0;for(let b=0;b<5;b++){a+=b*p.bn[b];w+=p.bn[b]}p.c=a/(w||1)}
   const cs=pick.map(p=>p.c).sort((a,b)=>a-b),cuts=[];for(let i=1;i<mod;i++)cuts.push(cs[Math.floor(i*cs.length/mod)]);
