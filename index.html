@@ -542,6 +542,7 @@ $('renok').onclick=async()=>{const s=sel,n=$('renin').value.trim().slice(0,80);i
 $('renin').addEventListener('keydown',e=>{if(e.key=='Enter')$('renok').click()});
 $('admout').onclick=()=>{ADMIN='';try{localStorage.removeItem('lh-gh')}catch(e){}$('admst').textContent='';refreshAdmin()};
 refreshAdmin();loadRemote();
+if(!REMOTE){const n=document.createElement('a');n.href=SITE;n.target='_blank';n.rel='noopener';n.id='offi';n.textContent='Esta é a versão de teste. As músicas publicadas ficam no jogo oficial: '+SITE.replace('https://','');n.style.cssText='display:block;margin:0 0 12px;padding:10px 12px;border-radius:10px;background:rgba(246,196,67,.14);border:1px solid rgba(246,196,67,.5);color:#ffe19a;font-weight:700;font-size:14px;text-decoration:none';const ca=document.querySelector('#menu .ca');ca.insertBefore(n,ca.querySelector('.lbl'))}
 (async()=>{try{const sr=22050,len=Math.ceil(song0.len*sr),A=new OfflineAudioContext(2,len,sr),L=new OfflineAudioContext(2,len,sr);backing(A);leadTrack(L);
  const [a,l]=await Promise.all([A.startRendering(),L.startRendering()]);bufs={a,l};updStart()}catch(e){$('start').textContent='Áudio indisponível'}})();
 
