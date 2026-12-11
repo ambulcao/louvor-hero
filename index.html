@@ -100,6 +100,7 @@ input[type=range]{width:100%;accent-color:var(--gold);height:32px}
    <div id="facts"></div>
    <div id="rec"></div>
    <button class="ghost" id="vox" hidden style="grid-column:1/-1;min-height:44px"></button>
+   <div id="ren" hidden style="grid-column:1/-1;display:flex;gap:8px;margin-top:4px"><input id="renin" maxlength="80" aria-label="Nome da música" style="flex:1;min-width:0;min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#120b18;color:#fff;padding:0 10px;font:16px Barlow,sans-serif"><button class="ghost" id="renok" style="min-height:44px;padding:0 14px">Renomear</button></div>
   </div>
   <div class="seg" id="diff">
    <button data-d="0" aria-pressed="false">Fácil<small></small></button>
@@ -433,7 +434,7 @@ function renderInfo(){
  $('facts').textContent=`${fmt(s.dur)} · ${s.bpm} BPM · ${r.nps.toFixed(1).replace('.',',')} notas/s no Difícil · pico de ${r.peak.toFixed(1).replace('.',',')}/s`;
  const rd=r.lvl<=2?0:r.lvl==3?1:2;$('rec').textContent=diff==rd?`Dificuldade ${DN[rd]}, de acordo com o nível da música.`:`O nível da música combina com ${DN[rd]}. Você escolheu ${DN[diff]}.`;
  document.querySelectorAll('#diff button').forEach((b,i)=>{b.setAttribute('aria-pressed',i==diff);b.querySelector('small').textContent=(s.charts?s.charts[i].length:(s.counts||[])[i]||0)+' notas'});
- showBest();updStart();renderVox()}
+ showBest();updStart();renderVox();const rn=$('ren');rn.hidden=!(ADMIN&&s.kind!='builtin');rn.style.display=rn.hidden?'none':'flex';if(!rn.hidden&&document.activeElement!==$('renin'))$('renin').value=s.name}
 const DN=['Fácil','Médio','Difícil'];
 async function select(s,o={}){sel=s;if(o.auto){const l=s.rating.lvl;diff=l<=2?0:l==3?1:2;try{localStorage.setItem('lh-diff',diff)}catch(e){}}
  renderList();renderInfo();
@@ -529,6 +530,10 @@ $('admok').onclick=async()=>{const t=$('admtok').value.trim();if(!t)return;$('ad
  try{if(REMOTE){const r=await fetch('https://api.github.com/repos/'+GHR,{headers:{Authorization:'Bearer '+t,Accept:'application/vnd.github+json'}});const j=await r.json();if(!r.ok||!(j.permissions&&j.permissions.push))throw new Error(r.ok?'o token não tem permissão de escrita':'token inválido')}
   ADMIN=t;try{localStorage.setItem('lh-gh',t)}catch(e){}$('admtok').value='';$('admst').textContent=REMOTE?'Pronto. Agora você pode adicionar e excluir músicas para todos.':'Admin ativo. Aqui as músicas ficam só neste aparelho; para publicar use '+SITE;refreshAdmin()}
  catch(e){$('admst').textContent='Não deu certo: '+e.message+'.'}};
+$('renok').onclick=async()=>{const s=sel,n=$('renin').value.trim().slice(0,80);if(!n||n===s.name||s.kind=='builtin')return;$('err').hidden=true;$('renok').disabled=true;
+ try{if(s.kind=='remote'){const idx=await ghIndex(),e=idx.find(x=>x.id===s.id);if(!e)throw new Error('música não está na lista publicada');e.name=n;await putIndex(idx)}s.name=n;if(s.kind=='file')await save(s);renderList();renderInfo()}
+ catch(e){showErr('Não consegui renomear ('+e.message+').')}finally{$('renok').disabled=false}};
+$('renin').addEventListener('keydown',e=>{if(e.key=='Enter')$('renok').click()});
 $('admout').onclick=()=>{ADMIN='';try{localStorage.removeItem('lh-gh')}catch(e){}$('admst').textContent='';refreshAdmin()};
 refreshAdmin();loadRemote();
 (async()=>{try{const sr=22050,len=Math.ceil(song0.len*sr),A=new OfflineAudioContext(2,len,sr),L=new OfflineAudioContext(2,len,sr);backing(A);leadTrack(L);
