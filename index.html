@@ -484,7 +484,7 @@ $('file').onchange=e=>importFile(e.target.files[0]);
 addEventListener('dragover',e=>{e.preventDefault();$('add').classList.add('drag')});
 addEventListener('dragleave',()=>$('add').classList.remove('drag'));
 addEventListener('drop',e=>{e.preventDefault();$('add').classList.remove('drag');if(state=='menu'&&ADMIN)importFile(e.dataTransfer.files[0])});
-DB.all().then(list=>{for(const r of list.sort((a,b)=>a.id<b.id?-1:1))songs.push(r);renderList()}).catch(()=>{});
+DB.all().then(list=>{for(const r of list.sort((a,b)=>a.id<b.id?-1:1)){if(/^louvor-deserto$/i.test(r.name)){r.name='Deserto';save(r)}songs.push(r)}renderList();if(sel.kind!='builtin')renderInfo()}).catch(()=>{});
 // ---- biblioteca compartilhada (GitHub Pages) + modo admin ----
 const REMOTE=/github\.io$/.test(location.hostname)||/[?&]remote/.test(location.search);
 const GHR=location.hostname.endsWith('github.io')?location.hostname.split('.')[0]+'/'+(location.pathname.split('/')[1]||'louvor-hero'):'ambulcao/louvor-hero';
@@ -512,7 +512,7 @@ const voxPref=id=>{try{const v=localStorage.getItem('lh-vox-'+id);return v==null
 async function ensureMeta(s){const r=await fetch(s.meta);if(!r.ok)throw new Error('meta');const j=await r.json();s.charts=decC(j.charts);s.energy=j.energy;s.canRemove=j.canRemove;s.mk=j.mk;s.v=2;const p=voxPref(s.id);s.noVox=p==null?j.canRemove:p}
 async function getAudio(s){if(s.audio)return s.audio;const r=await fetch(s.file);if(!r.ok)throw new Error('download');return s.audio=await r.arrayBuffer()}
 async function loadRemote(){if(!REMOTE)return;try{const r=await fetch('songs/index.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const list=await r.json();
- for(const m of list)if(!songs.some(s=>s.id===m.id))songs.push({...m,kind:'remote'});
+ for(const m of list){if(/^louvor-deserto$/i.test(m.name))m.name='Deserto';if(!songs.some(s=>s.id===m.id))songs.push({...m,kind:'remote'})}
  for(let i=songs.length-1;i>0;i--){const x=songs[i];if(x.kind=='remote'&&!x.fresh&&!list.some(m=>m.id===x.id)){songs.splice(i,1);if(sel===x)sel=builtin}}
  renderList()}catch(e){}}
 const busy=(on,t)=>{$('ana').hidden=!on;if(t)$('anat').textContent=t;$('add').disabled=on};
