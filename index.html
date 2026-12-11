@@ -57,7 +57,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .sg b{display:block;font-weight:800;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sg small{color:var(--mut);font-size:13px}
 .sg em{font-style:normal;color:var(--gold)}
-.del{flex:none;width:44px;border-radius:12px;background:rgba(255,255,255,.05);color:#e9a0a0;font-weight:800}
+.del{flex:none;width:44px;border-radius:12px;background:rgba(255,255,255,.05);color:#e9a0a0;font-weight:800}.del.sure{width:84px;background:#7a1f1f;color:#fff;font-size:13px}.pub{flex:none;width:44px;border-radius:12px;background:rgba(246,196,67,.15);color:var(--gold);font-weight:800}
 .add{width:100%;min-height:48px;border-radius:12px;border:2px dashed rgba(246,196,67,.55);color:var(--gold);font-weight:800;margin-bottom:6px}
 .add.drag{background:rgba(246,196,67,.12)}
 #ana{background:rgba(0,0,0,.35);border-radius:12px;padding:10px 12px;margin:8px 0}
@@ -89,7 +89,8 @@ input[type=range]{width:100%;accent-color:var(--gold);height:32px}
 </style>
   <p class="lbl"><span>Músicas</span><small style="color:var(--mut);font-weight:700">MP3, WAV, OGG ou M4A</small></p>
   <div id="songs"></div>
-  <button class="add" id="add">+ Adicionar música do computador</button>
+  <button class="add" id="add" hidden>+ Adicionar música</button>
+  <p id="addnote" hidden style="font-size:12px;color:var(--mut);margin:0 0 6px"></p>
   <input type="file" id="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac" hidden>
   <p class="err" id="err" hidden></p>
   <div id="ana" hidden><span id="anat">Analisando…</span><div><i id="anai"></i></div></div>
@@ -118,6 +119,10 @@ input[type=range]{width:100%;accent-color:var(--gold);height:32px}
    <div>Se as notas parecem chegar antes do som, aumente. Se chegam depois, diminua.</div>
    <p class="lbl" style="margin:12px 0 6px">Gráficos</p>
    <div class="seg" id="qual" style="margin-bottom:0"><button data-q="0">Baixo</button><button data-q="1">Médio</button><button data-q="2">Alto</button></div>
+   <p class="lbl" style="margin:14px 0 6px">Modo administrador</p>
+   <div id="admin1" style="display:flex;gap:8px"><input id="admtok" type="password" autocomplete="off" placeholder="Token do GitHub (só o admin)" style="flex:1;min-width:0;min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#120b18;color:#fff;padding:0 10px;font:16px Barlow,sans-serif"><button class="ghost" id="admok" style="min-height:44px;padding:0 14px">Entrar</button></div>
+   <div id="admin2" hidden style="display:flex;gap:8px;align-items:center"><span style="flex:1">Admin ativo neste aparelho.</span><button class="ghost" id="admout" style="min-height:44px;padding:0 14px">Sair</button></div>
+   <p id="admst" style="margin:6px 0 0"></p>
   </details>
   </div>
  </div>
@@ -417,8 +422,9 @@ function renderList(){
   const tx=document.createElement('span'),nm=document.createElement('b'),sm=document.createElement('small'),em=document.createElement('em');
   nm.textContent=s.name;sm.textContent=`${fmt(s.dur)} · ${s.bpm} BPM · `;em.textContent='★'.repeat(s.rating.lvl)+' '+LVL[s.rating.lvl];sm.append(em);tx.append(nm,sm);
   b.append(art,tx);b.onclick=()=>select(s,{user:1,auto:1});row.append(b);
-  if(s.kind=='file'){const x=document.createElement('button');x.className='del';x.textContent='✕';x.setAttribute('aria-label','Remover '+s.name);
-   x.onclick=async()=>{songs.splice(songs.indexOf(s),1);try{await DB.del(s.id)}catch(e){}if(sel===s)select(builtin);else renderList()};row.append(x)}
+  if(ADMIN&&s.kind=='file'){em.textContent+=REMOTE?' · só neste aparelho':'';if(REMOTE){const pb=document.createElement('button');pb.className='pub';pb.textContent='☁';pb.title='Publicar para todos os aparelhos';pb.setAttribute('aria-label','Publicar '+s.name+' para todos');pb.onclick=()=>pubLocal(s);row.append(pb)}}
+  if(ADMIN&&s.kind!='builtin'){const x=document.createElement('button');x.className='del';x.textContent='✕';x.setAttribute('aria-label','Excluir '+s.name);let t=0;
+   x.onclick=()=>{if(!x.classList.contains('sure')){x.classList.add('sure');x.textContent='Excluir?';t=setTimeout(()=>{x.classList.remove('sure');x.textContent='✕'},3000);return}clearTimeout(t);delSong(s)};row.append(x)}
   box.append(row)}}
 function renderInfo(){
  const s=sel,r=s.rating;
@@ -426,11 +432,14 @@ function renderInfo(){
  $('lvlt').textContent='Nível da música: '+LVL[r.lvl];
  $('facts').textContent=`${fmt(s.dur)} · ${s.bpm} BPM · ${r.nps.toFixed(1).replace('.',',')} notas/s no Difícil · pico de ${r.peak.toFixed(1).replace('.',',')}/s`;
  const rd=r.lvl<=2?0:r.lvl==3?1:2;$('rec').textContent=diff==rd?`Dificuldade ${DN[rd]}, de acordo com o nível da música.`:`O nível da música combina com ${DN[rd]}. Você escolheu ${DN[diff]}.`;
- document.querySelectorAll('#diff button').forEach((b,i)=>{b.setAttribute('aria-pressed',i==diff);b.querySelector('small').textContent=s.charts[i].length+' notas'});
+ document.querySelectorAll('#diff button').forEach((b,i)=>{b.setAttribute('aria-pressed',i==diff);b.querySelector('small').textContent=(s.charts?s.charts[i].length:(s.counts||[])[i]||0)+' notas'});
  showBest();updStart();renderVox()}
 const DN=['Fácil','Médio','Difícil'];
-function select(s,o={}){sel=s;if(o.auto){const l=s.rating.lvl;diff=l<=2?0:l==3?1:2;try{localStorage.setItem('lh-diff',diff)}catch(e){}}
- renderList();renderInfo();buildLines(s);if(s.kind=='file'&&s.v!==2)reanalyze(s);else if(o.user)preview(s)}
+async function select(s,o={}){sel=s;if(o.auto){const l=s.rating.lvl;diff=l<=2?0:l==3?1:2;try{localStorage.setItem('lh-diff',diff)}catch(e){}}
+ renderList();renderInfo();
+ if(s.kind=='remote'&&!s.charts){$('start').disabled=true;$('start').textContent='Baixando…';try{await ensureMeta(s)}catch(e){showErr('Não consegui baixar esta música. Confira a internet e toque nela de novo.');return}if(sel!==s)return;renderInfo()}
+ buildLines(s);if(s.kind=='file'&&s.v!==2)reanalyze(s);else if(o.user)preview(s)}
+function showErr(m){$('err').hidden=false;$('err').style.color='';$('err').textContent=m}
 let prevTok=0,prevN=null;
 let silentA=null;
 function iosUnmute(){if(silentA)return;try{silentA=new Audio('data:audio/wav;base64,UklGRvQHAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YdAHAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==');silentA.loop=true;silentA.setAttribute('playsinline','');silentA.play().catch(()=>{})}catch(e){}}
@@ -441,19 +450,19 @@ function ensureCtx(){iosUnmute();if(!ctx){ctx=new (window.AudioContext||window.w
  try{const sb=ctx.createBuffer(1,1,22050),so=ctx.createBufferSource();so.buffer=sb;so.connect(ctx.destination);so.start(0)}catch(e){}ctx.resume().catch(()=>{})}
 function stopPreview(){prevTok++;if(prevN){const p=prevN;prevN=null;try{const t=ctx.currentTime;p.g.gain.cancelScheduledValues(t);p.g.gain.setTargetAtTime(0,t,.12);p.ss.forEach(x=>x.stop(t+.6))}catch(e){}}}
 async function preview(s){ensureCtx();stopPreview();const tok=prevTok;
- try{let bs;if(s.kind=='builtin'){if(!bufs)return;bs=[bufs.a,bufs.l]}else{if(!s.buf){for(const o of songs)if(o!==s)o.buf=null;s.buf=await decodeAny(s.audio)}bs=[s.buf]}
+ try{let bs;if(s.kind=='builtin'){if(!bufs)return;bs=[bufs.a,bufs.l]}else{if(!s.buf){for(const o of songs)if(o!==s){o.buf=null;if(o.kind=='remote')o.audio=null}s.buf=await decodeAny(await getAudio(s))}bs=[s.buf]}
   if(tok!==prevTok||state!='menu')return;
   const t=ctx.currentTime,g=ctx.createGain(),d=bs[0].duration,off=Math.min(d*.3,Math.max(0,d-22));
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.8,t+.8);g.gain.setValueAtTime(.8,t+18);g.gain.linearRampToValueAtTime(0,t+20);g.connect(ctx.destination);
   prevN={g,ss:bs.map(b=>{const x=ctx.createBufferSource();x.buffer=b;x.connect(g);x.start(t,off,20.5);return x})}}catch(e){}}
 const save=s=>{const{buf,...r}=s;return DB.put(r).catch(()=>{})};
-function renderVox(){const b=$('vox'),s=sel;b.hidden=s.kind!='file'||!s.v;if(b.hidden)return;b.disabled=!s.canRemove;
+function renderVox(){const b=$('vox'),s=sel;b.hidden=s.kind=='builtin'||!s.v;if(b.hidden)return;b.disabled=!s.canRemove;
  b.textContent=!s.canRemove?'Áudio mono: não dá para tirar a voz deste arquivo':s.noVox?'Voz removida ✓  (toque para ouvir com voz)':'Com voz  (toque para tirar a voz)'}
-$('vox').onclick=()=>{if(!sel.canRemove)return;sel.noVox=!sel.noVox;save(sel);renderVox()};
+$('vox').onclick=()=>{if(!sel.canRemove)return;sel.noVox=!sel.noVox;if(sel.kind=='remote'){try{localStorage.setItem('lh-vox-'+sel.id,sel.noVox?1:0)}catch(e){}}else save(sel);renderVox()};
 async function reanalyze(s){$('ana').hidden=false;$('start').disabled=true;
  try{const res=await analyze(s.audio,(p,t)=>{$('anai').style.width=p*100+'%';$('anat').textContent='Atualizando: '+t+'… '+Math.round(p*100)+'%'});Object.assign(s,res);save(s)}catch(e){}
  $('ana').hidden=true;if(sel===s){renderList();renderInfo()}}
-function updStart(){const ok=sel.kind=='file'||bufs;$('start').disabled=!ok;$('start').textContent=ok?'Tocar':'Preparando…'}
+function updStart(){const ok=sel.kind=='builtin'?!!bufs:!!sel.charts;$('start').disabled=!ok;$('start').textContent=ok?'Tocar':'Preparando…'}
 const bestKey=()=>`lh-best-${sel.id}-${diff}`;
 const getBest=()=>{try{return+localStorage.getItem(bestKey())||0}catch(e){return 0}};
 function showBest(){const b=getBest();$('best').textContent=b?'Recorde: '+b.toLocaleString('pt-BR'):''}
@@ -462,17 +471,66 @@ async function importFile(file){
  if(!file)return;$('err').hidden=true;$('ana').hidden=false;$('add').disabled=true;
  const prog=(p,t)=>{$('anai').style.width=p*100+'%';$('anat').textContent=t+'… '+Math.round(p*100)+'%'};
  try{const ab=await file.arrayBuffer(),res=await analyze(ab,prog);
-  const rec={id:'f'+Date.now(),name:file.name.replace(/\.[^.]+$/,'').slice(0,80),kind:'file',...res,audio:ab};
+  const ext=((file.name.match(/\.(\w+)$/)||[])[1]||'mp3').toLowerCase(),rec={id:'f'+Date.now(),name:file.name.replace(/\.[^.]+$/,'').slice(0,80),kind:'file',ext:/^(mp3|wav|ogg|m4a|flac|aac)$/.test(ext)?ext:'mp3',...res,audio:ab};
+  if(ADMIN&&REMOTE){try{const e=await publish(rec,prog);const sr=asRemote(e,rec);songs.push(sr);select(sr,{auto:1});$('anat').textContent='Publicada! Em até 2 minutos ela aparece em todos os aparelhos.';setTimeout(()=>$('ana').hidden=true,4000);return}
+   catch(e){await save(rec);songs.push(rec);select(rec,{auto:1});throw new Error('Não consegui publicar ('+e.message+'). A música ficou salva só neste aparelho; toque em ☁ para tentar de novo.')}}
   await save(rec);
   songs.push(rec);select(rec,{auto:1});$('anat').textContent='Pronto: nível '+LVL[res.rating.lvl]+(res.canRemove?' · voz removida':' · áudio mono, voz mantida');setTimeout(()=>$('ana').hidden=true,1800)}
- catch(e){$('ana').hidden=true;$('err').hidden=false;$('err').textContent=e.message&&e.message.length<90?e.message:'Não consegui ler esse arquivo. Tente MP3 ou WAV.'}
+ catch(e){$('ana').hidden=true;showErr(e.message&&e.message.length<220?e.message:'Não consegui ler esse arquivo. Tente MP3 ou WAV.')}
  finally{$('add').disabled=false;$('file').value=''}}
 $('add').onclick=()=>$('file').click();
 $('file').onchange=e=>importFile(e.target.files[0]);
 addEventListener('dragover',e=>{e.preventDefault();$('add').classList.add('drag')});
 addEventListener('dragleave',()=>$('add').classList.remove('drag'));
-addEventListener('drop',e=>{e.preventDefault();$('add').classList.remove('drag');if(state=='menu')importFile(e.dataTransfer.files[0])});
+addEventListener('drop',e=>{e.preventDefault();$('add').classList.remove('drag');if(state=='menu'&&ADMIN)importFile(e.dataTransfer.files[0])});
 DB.all().then(list=>{for(const r of list.sort((a,b)=>a.id<b.id?-1:1))songs.push(r);renderList()}).catch(()=>{});
+// ---- biblioteca compartilhada (GitHub Pages) + modo admin ----
+const REMOTE=/github\.io$/.test(location.hostname)||/[?&]remote/.test(location.search);
+const GHR=location.hostname.endsWith('github.io')?location.hostname.split('.')[0]+'/'+(location.pathname.split('/')[1]||'louvor-hero'):'ambulcao/louvor-hero';
+const SITE='https://'+GHR.split('/')[0]+'.github.io/'+GHR.split('/')[1]+'/';
+let ADMIN='';try{ADMIN=localStorage.getItem('lh-gh')||''}catch(e){}
+const b64buf=ab=>{const u=ab instanceof Uint8Array?ab:new Uint8Array(ab);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+const b64str=t=>b64buf(new TextEncoder().encode(t)),unb64=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const encC=cs=>cs.map(c=>c.map(n=>[+n.t.toFixed(3),n.lane,+(n.dur||0).toFixed(3),n.ph||0])),decC=cs=>cs.map(c=>c.map(a=>({t:a[0],lane:a[1],dur:a[2],ph:a[3]||null})));
+async function gh(method,path,body){const r=await fetch(`https://api.github.com/repos/${GHR}/contents/${path}`,{method,cache:'no-store',headers:{Authorization:'Bearer '+ADMIN,Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined});
+ if(method=='GET'&&r.status==404)return null;const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error('GitHub '+r.status+(j.message?': '+j.message:''));return j}
+const ghPut=async(p,content,msg)=>{const cur=await gh('GET',p);return gh('PUT',p,{message:msg,content,sha:cur&&cur.sha})};
+const ghDel=async(p,msg)=>{const cur=await gh('GET',p);if(cur)await gh('DELETE',p,{message:msg,sha:cur.sha})};
+const ghIndex=async()=>{const c=await gh('GET','songs/index.json');return c&&c.content?JSON.parse(unb64(c.content)):[]};
+const putIndex=idx=>ghPut('songs/index.json',b64str(JSON.stringify(idx,null,1)),'Atualiza a lista de músicas');
+async function publish(rec,prog){
+ if(rec.audio.byteLength>50e6)throw new Error('arquivo acima de 50 MB');
+ const ap=`songs/${rec.id}.${rec.ext||'mp3'}`,mp=`songs/${rec.id}.json`;
+ prog(.2,'Enviando a música para todos os aparelhos');await ghPut(ap,b64buf(rec.audio),'Adiciona música: '+rec.name);
+ prog(.75,'Salvando as notas');await ghPut(mp,b64str(JSON.stringify({v:2,charts:encC(rec.charts),energy:rec.energy,canRemove:rec.canRemove,mk:rec.mk})),'Notas: '+rec.name);
+ prog(.9,'Atualizando a lista');const idx=(await ghIndex()).filter(x=>x.id!==rec.id);
+ const e={id:rec.id,name:rec.name,file:ap,meta:mp,dur:+rec.dur.toFixed(2),bpm:rec.bpm,beat:rec.beat,first:rec.first,rating:rec.rating,counts:rec.charts.map(c=>c.length),added:Date.now()};
+ idx.push(e);await putIndex(idx);prog(1,'Publicada');return e}
+const asRemote=(e,rec)=>({...e,kind:'remote',charts:rec.charts,energy:rec.energy,canRemove:rec.canRemove,mk:rec.mk,noVox:rec.noVox,v:2,audio:rec.audio,buf:rec.buf,fresh:true});
+const voxPref=id=>{try{const v=localStorage.getItem('lh-vox-'+id);return v==null?null:v=='1'}catch(e){return null}};
+async function ensureMeta(s){const r=await fetch(s.meta);if(!r.ok)throw new Error('meta');const j=await r.json();s.charts=decC(j.charts);s.energy=j.energy;s.canRemove=j.canRemove;s.mk=j.mk;s.v=2;const p=voxPref(s.id);s.noVox=p==null?j.canRemove:p}
+async function getAudio(s){if(s.audio)return s.audio;const r=await fetch(s.file);if(!r.ok)throw new Error('download');return s.audio=await r.arrayBuffer()}
+async function loadRemote(){if(!REMOTE)return;try{const r=await fetch('songs/index.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const list=await r.json();
+ for(const m of list)if(!songs.some(s=>s.id===m.id))songs.push({...m,kind:'remote'});
+ for(let i=songs.length-1;i>0;i--){const x=songs[i];if(x.kind=='remote'&&!x.fresh&&!list.some(m=>m.id===x.id)){songs.splice(i,1);if(sel===x)sel=builtin}}
+ renderList()}catch(e){}}
+const busy=(on,t)=>{$('ana').hidden=!on;if(t)$('anat').textContent=t;$('add').disabled=on};
+const prog2=(p,t)=>{$('anai').style.width=p*100+'%';$('anat').textContent=t+'… '+Math.round(p*100)+'%'};
+async function delSong(s){$('err').hidden=true;
+ try{if(s.kind=='remote'){busy(true,'Removendo de todos os aparelhos…');$('anai').style.width='50%';await ghDel(s.file,'Remove música: '+s.name);await ghDel(s.meta,'Remove notas: '+s.name);await putIndex((await ghIndex()).filter(x=>x.id!==s.id))}else{await DB.del(s.id).catch(()=>{})}
+  songs.splice(songs.indexOf(s),1);if(sel===s)select(builtin);else renderList()}
+ catch(e){showErr('Não consegui excluir ('+e.message+').')}finally{busy(false)}}
+async function pubLocal(s){$('err').hidden=true;busy(true);try{const e=await publish(s,prog2);const sr=asRemote(e,s);songs.splice(songs.indexOf(s),1,sr);await DB.del(s.id).catch(()=>{});select(sr);$('anat').textContent='Publicada! Em até 2 minutos ela aparece em todos os aparelhos.';setTimeout(()=>busy(false),3500);return}
+ catch(e){showErr('Não consegui publicar ('+e.message+').')}busy(false)}
+function refreshAdmin(){$('add').hidden=!ADMIN;$('admin1').hidden=!!ADMIN;$('admin2').hidden=!ADMIN;$('admin1').style.display=ADMIN?'none':'flex';$('admin2').style.display=ADMIN?'flex':'none';
+ $('add').textContent=REMOTE?'+ Adicionar música para todos os aparelhos':'+ Adicionar música (só neste aparelho)';
+ $('addnote').hidden=!ADMIN;$('addnote').textContent=REMOTE?'O site é público: publique só músicas que você tem direito de distribuir.':'Para publicar para todos os aparelhos, use o jogo em '+SITE;renderList()}
+$('admok').onclick=async()=>{const t=$('admtok').value.trim();if(!t)return;$('admst').textContent='Verificando…';
+ try{if(REMOTE){const r=await fetch('https://api.github.com/repos/'+GHR,{headers:{Authorization:'Bearer '+t,Accept:'application/vnd.github+json'}});const j=await r.json();if(!r.ok||!(j.permissions&&j.permissions.push))throw new Error(r.ok?'o token não tem permissão de escrita':'token inválido')}
+  ADMIN=t;try{localStorage.setItem('lh-gh',t)}catch(e){}$('admtok').value='';$('admst').textContent=REMOTE?'Pronto. Agora você pode adicionar e excluir músicas para todos.':'Admin ativo. Aqui as músicas ficam só neste aparelho; para publicar use '+SITE;refreshAdmin()}
+ catch(e){$('admst').textContent='Não deu certo: '+e.message+'.'}};
+$('admout').onclick=()=>{ADMIN='';try{localStorage.removeItem('lh-gh')}catch(e){}$('admst').textContent='';refreshAdmin()};
+refreshAdmin();loadRemote();
 (async()=>{try{const sr=22050,len=Math.ceil(song0.len*sr),A=new OfflineAudioContext(2,len,sr),L=new OfflineAudioContext(2,len,sr);backing(A);leadTrack(L);
  const [a,l]=await Promise.all([A.startRendering(),L.startRendering()]);bufs={a,l};updStart()}catch(e){$('start').textContent='Áudio indisponível'}})();
 
@@ -756,8 +814,8 @@ async function startGame(){
  ensureCtx();stopPreview();stopAudio();$('err').hidden=true;$('unlock').hidden=true;stuck=0;lastCT=-1;const s=sel;
  if(s.kind=='builtin'&&!bufs)return;
  try{
-  if(s.kind=='file'&&!s.buf){for(const o of songs)if(o!==s)o.buf=null;const b=$('start');b.disabled=true;b.textContent='Carregando…';
-   try{s.buf=await decodeAny(s.audio)}finally{updStart()}}
+  if(s.kind!='builtin'&&!s.buf){for(const o of songs)if(o!==s){o.buf=null;if(o.kind=='remote')o.audio=null}const b=$('start');b.disabled=true;b.textContent='Carregando…';
+   try{s.buf=await decodeAny(await getAudio(s))}finally{updStart()}}
   cur=s;if(lineSong!==cur)buildLines(cur);setup();
   mainG.gain.cancelScheduledValues(ctx.currentTime);mainG.gain.value=1;leadG=null;sideG=null;
   const t0=ctx.currentTime+3.2,add=(b,o)=>{const sc=ctx.createBufferSource();sc.buffer=b;if(o)sc.connect(o);sc.start(t0);srcs.push(sc);return sc};
@@ -802,7 +860,7 @@ for(const ev of ['pointerup','pointercancel','lostpointercapture'])tz.addEventLi
 tz.addEventListener('contextmenu',e=>e.preventDefault());
 $('tu').addEventListener('pointerdown',e=>{e.preventDefault();activate()});
 touchReady=true;layoutTouch();
-if(isTouch)$('add').textContent='+ Adicionar música do celular';
+
 {const d=$('dots');let h='';for(let i=0;i<10;i++){const a=(i/10)*Math.PI*2-Math.PI/2;h+=`<circle cx="${50+44*Math.cos(a)}" cy="${50+44*Math.sin(a)}" r="4.2" fill="#2a242e"/>`}d.innerHTML=h}
 const dots=[...$('dots').children];
 
@@ -902,6 +960,7 @@ requestAnimationFrame(frame);
  b.onclick=async()=>{if(!ev)return;ev.prompt();await ev.userChoice;ev=null;b.hidden=true};
  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  if(ios&&!sa){h.hidden=false;h.textContent='Para instalar no iPhone: abra no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".'}
+ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
  if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 </script>
 </body>
